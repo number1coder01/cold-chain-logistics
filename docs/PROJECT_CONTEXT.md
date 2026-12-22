@@ -1,7 +1,7 @@
 # Cloud-Chain — Project Context & Engineering Reference
 
 > **Purpose of this document:** Primary technical onboarding and architectural reference for future AI coding agents and engineers working on **Cloud-Chain (Intelligent Cold-Chain Logistics & Fleet Operations Platform)**.  
-> **Last updated:** 2026-12-22 (Phases 1–5 implemented).  
+> **Last updated:** 2026-12-22 (Phases 1–2 implemented; Phases 3–5 planned next).  
 > **Status legend used throughout:**
 > - **Implemented (Verified):** Directly observed in code and verified by inspection/checks.
 > - **Implemented (Pending Live Run):** Implemented in code; requires live DB/cloud setup or user-triggered testing.
@@ -308,18 +308,18 @@ START ─► router_node (intent classification: incident / analytics / sop_qa /
                      execute_and_audit_node (operations MCP + persistent SQL audit) ─► END
 ```
 
-### Roadmap Status (Phases 1–5 Implemented)
+### Roadmap Status (Phases 1–2 Implemented; Phases 3–5 Proposed)
 - **Phase 1 (Complete):** Repository audit, live runtime/DB/Pinecone/hosting verification, and `docs/PROJECT_CONTEXT.md`.
 - **Phase 2 — Core Engineering (Complete):**
   - Updated `.gitignore` (`*.pem`, `.streamlit/secrets.toml`, `.github/modernize/`), added `.env.example`, removed hardcoded passwords and `demo.pem`.
   - Centralized config via `src/config.py` (`pydantic-settings` + Streamlit `st.secrets`), `src/db.py` connection pooling + ODBC 17/18 auto-detection, `src/sql_guard.py` strict read-only guardrails, `src/embeddings.py` lazy factory + `PINECONE_INFERENCE` support, `src/risk_rules.py` deterministic SOP validation, and idempotent `scripts/setup_security_and_view.sql` / `scripts/init_db.py` with synthetic `SYN-SHP-*` / `SYN-VEH-*` IDs.
   - Added offline `unittest` suite in `tests/` (Phase 2 baseline tests passed 31/31 prior to Phase 3–5 additions).
-- **Phase 3 — Agentic Architecture (Complete; tests deferred per user request):**
+- **Phase 3 — Agentic Architecture (Proposed / Next):**
   - Installed `mcp==2.4.0` (`pyproject.toml` / `uv.lock`).
   - Implemented service layer (`src/services/fleet_service.py`, `corridor_service.py`, `operations_service.py`), 3 `stdio` MCP servers (`src/mcp_servers/fleet_server.py`, `corridor_knowledge_server.py`, `operations_server.py`), `src/mcp_client.py` dynamic `tools/list` bridge, `FDE_VIEWS.OperationalInterventions` DDL, and structured LangGraph workflow with `interrupt()` HITL in `src/orchestrator.py`.
-- **Phase 4 — Product Refinement (Complete; tests deferred per user request):**
+- **Phase 4 — Product Refinement (Proposed):**
   - Upgraded `src/ui.py` into a 3-mode Streamlit Control Tower (`Fleet Overview`, `Dispatch Copilot` with interactive HITL approval, `Operations & Audit`), added `explain_shipment_risk()` (`0–100`), separated `prepare_alerts` before `approval_gate`, enhanced SOP corpus & SHA-256 chunk deduplication + lexical boost in `scripts/ingest_sop_pinecone.py` and `src/services/corridor_service.py`.
-- **Phase 5 — Production Deployment (Complete):**
+- **Phase 5 — Production Deployment (Proposed):**
   - Added `src/health.py` diagnostics, `st.secrets` support in `src/config.py`, `fast_executemany` + `chunksize=1000` in `scripts/ingest_legacy_data.py`, cloud-shared DB DDL (`scripts/setup_cloud_db.sql` + `scripts/init_db.py --mode cloud`), `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements-cloud.txt`, `.streamlit/secrets.toml.example`, `.github/workflows/ci.yml`, `README.md`, and `docs/DEPLOYMENT.md`.
 
 ---

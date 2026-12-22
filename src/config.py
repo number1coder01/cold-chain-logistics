@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     nvidia_api_key: SecretStr | None = Field(default=None)
     nvidia_model: str = Field(default="nvidia/nemotron-3.5-super-vl-120b-a12b")
     ollama_model: str = Field(default="qwen2.5:7b")
+    ollama_base_url: str = Field(default="http://localhost:11434/v1")
+    llm_timeout_sec: float = Field(default=45.0, gt=0.0, le=300.0)
 
     # Vector store & embeddings
     pinecone_api_key: SecretStr | None = Field(default=None)
@@ -59,12 +61,17 @@ class Settings(BaseSettings):
         default="BAAI/bge-m3",
         validation_alias=AliasChoices("LOCAL_EMBEDDING_MODEL", "Local_Embedding_Model"),
     )
+    pinecone_inference_model: str = Field(default="llama-text-embed-v2")
+    pinecone_inference_dimension: int = Field(default=1024, ge=64, le=4096)
     pinecone_index_local: str = Field(default="fde-sop-index-local")
+    pinecone_index_inference: str = Field(default="fde-sop-index-inference")
     pinecone_index_openai: str = Field(default="fde-sop-index-openai")
     openai_api_key: SecretStr | None = Field(default=None)
+    sop_top_k: int = Field(default=4, ge=1, le=20)
 
     # External REST services & logging
     weather_api_timeout_sec: float = Field(default=6.0, gt=0.0, le=60.0)
+    weather_api_max_retries: int = Field(default=2, ge=0, le=5)
     log_level: str = Field(default="INFO")
 
     @property
@@ -75,13 +82,21 @@ class Settings(BaseSettings):
     @property
     def normalized_embeddings_model(self) -> str:
         """Return uppercase normalized embeddings mode selector."""
-        return self.embeddings_model.strip().upper()
+        mode = self.embeddings_model.strip().upper()
+        if mode in {"PINECONE", "PINECONE_INFERENCE", "INFERENCE"}:
+            return "PINECONE_INFERENCE"
+        if mode == "OPENAI":
+            return "OPENAI"
+        return "LOCAL"
 
     @property
     def active_pinecone_index(self) -> str:
         """Return Pinecone index name corresponding to configured embeddings mode."""
-        if self.normalized_embeddings_model == "OPENAI":
+        mode = self.normalized_embeddings_model
+        if mode == "OPENAI":
             return self.pinecone_index_openai
+        if mode == "PINECONE_INFERENCE":
+            return self.pinecone_index_inference
         return self.pinecone_index_local
 
 

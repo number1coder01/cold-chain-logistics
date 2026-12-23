@@ -1,0 +1,24 @@
+# Lightweight cloud deployment requirements (Python 3.12+ compatible)
+# Designed for Streamlit Community Cloud & slim Docker containers using
+# EMBEDDINGS_MODEL=PINECONE_INFERENCE (omits PyTorch/BGE-M3 to stay under free RAM limits).
+altair>=5.0.0
+langchain-community>=0.3.0
+langchain-core>=0.3.0
+langchain-nvidia-ai-endpoints>=1.0.0
+langchain-openai>=0.3.0
+langchain-pinecone>=0.2.0
+langchain-text-splitters>=0.3.0
+langgraph>=0.4.0
+langgraph-checkpoint>=2.0.0
+mcp>=1.0.0
+openpyxl>=3.1.0
+pandas>=2.2.0
+pinecone>=6.0.0
+pydantic>=2.9.0
+pydantic-settings>=2.5.0
+pyodbc>=5.1.0
+pypdf>=5.0.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+SQLAlchemy>=2.0.30
+streamlit>=1.40.0

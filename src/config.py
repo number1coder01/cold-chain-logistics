@@ -1,8 +1,15 @@
 """Centralized configuration and safe logging setup for Cloud-Chain."""
 
+# Centralized pydantic-settings configuration (Settings, get_settings, 
+# configure_logging) with case-insensitive env handling, SecretStr masking,
+# SQL_SERVER_DATABASE/SQL_ENCRYPT/SQL_TRUST_SERVER_CERT options, 
+# and .env loading.
+# Bcz of this diff files wont be independently reading env variables
+
 from __future__ import annotations
 
 import logging
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,6 +43,9 @@ class Settings(BaseSettings):
     sql_max_rows: int = Field(default=25, ge=1, le=500)
 
     sql_admin_user: str | None = Field(default=None)
+    # SecretStr : protecting credentials [to prevent from being printed into the logs]
+    # SecretStr masks accidental display; it does not encrypt your 
+    # password or prevent someone from deliberately extracting it.
     sql_admin_password: SecretStr | None = Field(default=None)
     sql_agent_user: str = Field(default="USR_FDE_RO")
     sql_agent_password: SecretStr | None = Field(default=None)
@@ -68,10 +78,13 @@ class Settings(BaseSettings):
     pinecone_index_openai: str = Field(default="fde-sop-index-openai")
     openai_api_key: SecretStr | None = Field(default=None)
     sop_top_k: int = Field(default=4, ge=1, le=20)
+    sop_min_score: float = Field(default=0.25, ge=0.0, le=1.0)
 
-    # External REST services & logging
+    # External REST services, MCP & logging
     weather_api_timeout_sec: float = Field(default=6.0, gt=0.0, le=60.0)
     weather_api_max_retries: int = Field(default=2, ge=0, le=5)
+    mcp_tool_timeout_sec: float = Field(default=45.0, gt=1.0, le=300.0)
+    max_investigation_steps: int = Field(default=6, ge=1, le=15)
     log_level: str = Field(default="INFO")
 
     @property
@@ -112,10 +125,29 @@ def configure_logging(level: str = "INFO") -> None:
     else:
         root_logger.setLevel(numeric_level)
 
+# You would repeatedly construct settings objects and reload configuration.
+# With lru_cache(maxsize=1), the first call constructs the object. 
+# Subsequent calls return the same cached object.
+# Toh doosri files call this function to get the settings object
+def _load_streamlit_secrets_into_env() -> None:
+    """Populate missing env vars from Streamlit st.secrets when running inside Streamlit."""
+    try:
+        import streamlit as st
+
+        if not st.runtime.exists():
+            return
+        for key, value in st.secrets.items():
+            if isinstance(value, (str, int, float, bool)):
+                os.environ.setdefault(str(key), str(value))
+    except Exception:
+        # Running outside Streamlit or no secrets.toml present; fall back cleanly to env/.env
+        pass
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return cached Settings instance, load `.env` safely, and configure logging."""
+    _load_streamlit_secrets_into_env()
     if DEFAULT_ENV_FILE.exists():
         load_dotenv(DEFAULT_ENV_FILE, override=False)
     settings = Settings()

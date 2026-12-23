@@ -1,0 +1,60 @@
+
+
+# This is docker-compose.yml. Its job is to start two containers together:
+#   1. SQL Server 2022 — your database.
+#   2. Cloud-Chain — your Python application and Streamlit UI.
+# Local(ke liye specifically) full-stack container setup for Cloud-Chain (App + SQL Server 2022)
+# Usage:
+#   1. Copy .env.example -> .env and fill credentials.
+#   2. docker compose up -d --build
+#   3. Run one-time ingestion & schema setup:
+#      uv run python scripts/ingest_legacy_data.py
+#      uv run python scripts/init_db.py --mode local
+#      uv run python scripts/ingest_sop_pinecone.py
+
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: cloud-chain-mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+      MSSQL_SA_PASSWORD: "${SQL_ADMIN_PASSWORD:?Set SQL_ADMIN_PASSWORD in .env}"
+      MSSQL_MEMORY_LIMIT_MB: "1800"
+    ports:
+      - "${SQL_SERVER_PORT:-1433}:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    # Microsoft requires at least 2 GB RAM for SQL Server Linux containers
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_LOCAL_EMBEDDINGS: "false"
+    container_name: cloud-chain-app
+    env_file:
+      - .env
+    environment:
+      SQL_SERVER_HOST: "mssql"
+      SQL_SERVER_PORT: "1433"
+      SQL_ODBC_DRIVER: "ODBC Driver 18 for SQL Server"
+      EMBEDDINGS_MODEL: "${EMBEDDINGS_MODEL:-PINECONE_INFERENCE}"
+    ports:
+      - "8501:8501"
+    depends_on:
+      mssql:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mssql_data:

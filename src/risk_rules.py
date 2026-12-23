@@ -8,7 +8,7 @@ safety checks are computed deterministically rather than left solely to LLM text
 # you're writing actual Python rules that calculate whether the shipment violates cold-chain safety thresholds.
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -174,6 +174,122 @@ def evaluate_telemetry_compliance(snapshot: TelemetrySnapshot) -> DeterministicR
         recommended_actions=[v.recommended_action for v in violations],
     )
 
+
+def explain_shipment_risk(
+    snapshot: TelemetrySnapshot,
+    trend: dict[str, Any] | None = None,
+    external_temp_c: float | None = None,
+) -> dict[str, Any]:
+    """Compute an explainable 0-100 composite risk score with itemized contributing factors."""
+    compliance = evaluate_telemetry_compliance(snapshot)
+    score = 0
+    factors: list[dict[str, Any]] = []
+
+    temp = snapshot.current_temperature_c
+    if temp > FRESH_PERISHABLE_MAX_TEMP_C:
+        pts = min(45, 30 + int((temp - FRESH_PERISHABLE_MAX_TEMP_C) * 2.5))
+        score += pts
+        factors.append({"factor": "Critical Temperature Breach", "points": pts, "detail": f"{temp:.2f}°C > 4.0°C ceiling"})
+    elif temp < FRESH_PERISHABLE_MIN_TEMP_C:
+        pts = 25
+        score += pts
+        factors.append({"factor": "Sub-Zero Freeze Risk", "points": pts, "detail": f"{temp:.2f}°C < 0.0°C floor"})
+    elif temp >= 2.5:
+        pts = 15
+        score += pts
+        factors.append({"factor": "Warm Warning Band", "points": pts, "detail": f"{temp:.2f}°C approaching 4.0°C limit"})
+
+    if trend and trend.get("approaching_breach"):
+        pts = 15
+        score += pts
+        factors.append(
+            {
+                "factor": "Rising Temperature Trend",
+                "points": pts,
+                "detail": f"delta={trend.get('temp_delta_c')}°C over {trend.get('point_count')} points",
+            }
+        )
+
+    if snapshot.port_congestion_level > PORT_CONGESTION_CRITICAL_THRESHOLD:
+        pts = 25
+        score += pts
+        factors.append(
+            {
+                "factor": "Severe Port Congestion",
+                "points": pts,
+                "detail": f"PRT_CNG_LVL={snapshot.port_congestion_level:.2f} > 7.0",
+            }
+        )
+    elif snapshot.port_congestion_level >= 5.0:
+        pts = 10
+        score += pts
+        factors.append(
+            {
+                "factor": "Moderate Port Congestion",
+                "points": pts,
+                "detail": f"PRT_CNG_LVL={snapshot.port_congestion_level:.2f}",
+            }
+        )
+
+    is_high_risk = snapshot.risk_classification.strip().lower() == "high risk"
+    if is_high_risk and snapshot.delay_probability > TIER2_DELAY_PROBABILITY_THRESHOLD:
+        pts = 20
+        score += pts
+        factors.append(
+            {
+                "factor": "Tier 2 Escalation Trigger",
+                "points": pts,
+                "detail": f"High Risk + delay_prob={snapshot.delay_probability:.2f} > 0.65",
+            }
+        )
+    elif snapshot.delay_probability >= 0.5:
+        pts = 10
+        score += pts
+        factors.append(
+            {
+                "factor": "Elevated Delay Probability",
+                "points": pts,
+                "detail": f"delay_prob={snapshot.delay_probability:.2f}",
+            }
+        )
+
+    if external_temp_c is not None and external_temp_c >= 28.0:
+        pts = 10
+        score += pts
+        factors.append(
+            {
+                "factor": "High Ambient Thermal Load",
+                "points": pts,
+                "detail": f"External weather {external_temp_c:.1f}°C increases cooling load",
+            }
+        )
+
+    bounded_score = min(100, score)
+    if bounded_score >= 70 or compliance.overall_severity == "CRITICAL":
+        health_status = "CRITICAL"
+    elif bounded_score >= 45 or compliance.overall_severity == "HIGH":
+        health_status = "WARNING"
+    elif bounded_score >= 20 or compliance.overall_severity == "MODERATE":
+        health_status = "ELEVATED"
+    else:
+        health_status = "HEALTHY"
+
+    explanation = (
+        "; ".join(f"{f['factor']} (+{f['points']}): {f['detail']}" for f in factors)
+        if factors
+        else "All monitored telemetry thresholds are within normal operating limits."
+    )
+
+    return {
+        "risk_score": bounded_score,
+        "health_status": health_status,
+        "compliant": compliance.compliant,
+        "overall_severity": compliance.overall_severity,
+        "requires_human_approval": compliance.requires_human_approval,
+        "factors": factors,
+        "explanation": explanation,
+        "violations": [v.model_dump() for v in compliance.violations],
+    }
 
 # For example, suppose the user asks:
 # Is shipment SYN-SHP-123 safe?

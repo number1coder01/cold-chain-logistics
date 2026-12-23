@@ -4,6 +4,7 @@ import sys
 import pandas as pd
 # SQLAlchemy is a Python library that lets your Python code communicate 
 # with a SQL database without having to write raw SQL for every operation
+from sqlalchemy import event
 from src.config import get_settings
 from src.db import dispose_engines, get_engine
 
@@ -44,11 +45,23 @@ print("Connecting to legacy MSSQL Database...")
 # Use the pyodbc driver. (Ensure you have ODBC Driver 17 or 18 for SQL Server installed on your OS)
 engine = get_engine("admin", settings=settings)
 
+@event.listens_for(engine, "before_cursor_execute")
+def _enable_fast_executemany(_conn, cursor, _statement, _parameters, _context, executemany):
+    if executemany:
+        cursor.fast_executemany = True
+
 try:
     # 4. Ingest data into the messy table name
     table_name = 'TBL_SC_FLEET_HIST_RAW'
-    print(f"Ingesting into {table_name}. This may take a minute...")
-    df_legacy.to_sql(table_name, engine, if_exists='replace', index=False, schema='dbo')
+    print(f"Ingesting {len(df_legacy):,} rows into {table_name} (chunksize=1000). This may take a minute...")
+    df_legacy.to_sql(
+        table_name,
+        engine,
+        if_exists='replace',
+        index=False,
+        schema='dbo',
+        chunksize=1000,
+    )
 
     # Re-create geospatial index dropped by if_exists='replace'
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:

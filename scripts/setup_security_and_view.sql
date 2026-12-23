@@ -90,6 +90,33 @@ BEGIN
 END
 GO
 
+-- 4b. Provision durable operational alerts & intervention decisions table if absent
+-- Stores pending approvals, human decisions, and simulated/auditable execution outcomes
+-- across application restarts (separate from ephemeral LangGraph MemorySaver state).
+IF OBJECT_ID(N'FDE_VIEWS.OperationalInterventions', N'U') IS NULL
+BEGIN
+    CREATE TABLE FDE_VIEWS.OperationalInterventions (
+        InterventionID INT IDENTITY(1,1) PRIMARY KEY,
+        AlertCode VARCHAR(40) NOT NULL UNIQUE,
+        CreatedAt DATETIME DEFAULT GETDATE(),
+        UpdatedAt DATETIME DEFAULT GETDATE(),
+        SessionID VARCHAR(64),
+        SyntheticShipmentID VARCHAR(32),
+        SyntheticVehicleID VARCHAR(32),
+        Severity VARCHAR(16) NOT NULL,
+        ActionType VARCHAR(64) NOT NULL,
+        ProposedAction NVARCHAR(MAX) NOT NULL,
+        Rationale NVARCHAR(MAX),
+        SOPCitation NVARCHAR(500),
+        Status VARCHAR(32) NOT NULL,
+        Reviewer VARCHAR(100),
+        ReviewerNotes NVARCHAR(MAX),
+        ExecutionOutcome NVARCHAR(MAX),
+        IsSimulated BIT NOT NULL DEFAULT 1
+    );
+END
+GO
+
 -- 3. Create a strict Read-Only Login and User for the AI Agent
 -- Pass $(SQL_AGENT_PASSWORD) via sqlcmd -v or scripts/init_db.py (never commit real passwords).
 IF SUSER_ID(N'USR_FDE_RO') IS NULL
@@ -109,6 +136,8 @@ GO
 GRANT SELECT ON FDE_VIEWS.VW_ACTIVE_FLEET TO USR_FDE_RO;
 GRANT INSERT ON FDE_VIEWS.AgentAuditLog TO USR_FDE_RO;
 DENY SELECT ON FDE_VIEWS.AgentAuditLog TO USR_FDE_RO;
+GRANT SELECT, INSERT, UPDATE ON FDE_VIEWS.OperationalInterventions TO USR_FDE_RO;
+DENY DELETE ON FDE_VIEWS.OperationalInterventions TO USR_FDE_RO;
 IF OBJECT_ID(N'dbo.TBL_SC_FLEET_HIST_RAW', N'U') IS NOT NULL
 BEGIN
     DENY SELECT ON dbo.TBL_SC_FLEET_HIST_RAW TO USR_FDE_RO;

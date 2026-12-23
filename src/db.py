@@ -102,7 +102,7 @@ def build_odbc_connection_string(
         f"SERVER={cfg.sql_server_host},{cfg.sql_server_port};"
         f"DATABASE={cfg.sql_server_database};"
         f"UID={user};"
-        f"PWD={password};"
+        f"PWD={{{password.replace('}', '}}')}}};"
         f"Encrypt={cfg.sql_encrypt};"
         f"TrustServerCertificate={cfg.sql_trust_server_cert};"
         f"Connection Timeout={cfg.sql_connection_timeout_sec};"
